@@ -248,3 +248,31 @@ test('慢请求会打出分段耗时，快请求不会', async () => {
     console.warn = original
   }
 })
+
+test('usage 优先用上游报的真实值', async () => {
+  const { buildUsage } = await import('../lib/chat.mjs')
+
+  // 上游报的：system_prompt 是豆包自己的系统提示词，messages 是它实际处理的对话。
+  // 两者都远超我们发的 232 字符——这就是豆包比第三方中转慢的物理原因。
+  const reported = { system_prompt: 4790, messages: 7315, skills: 0, tools: 0, total_window_size: 300000 }
+  const usage = buildUsage({ prompt: 'x'.repeat(232) }, '好', reported)
+
+  assert.equal(usage.prompt_tokens, 12105, '要和上游报的一致（4790+7315）')
+  assert.equal(usage.total_tokens, usage.prompt_tokens + usage.completion_tokens)
+  assert.ok(usage.prompt_tokens > 12000, '不能退化成估算的几十 token')
+})
+
+test('拿不到上游 usage 时退回估算', async () => {
+  const { buildUsage } = await import('../lib/chat.mjs')
+  const usage = buildUsage({ prompt: '你好'.repeat(100) }, '好', undefined)
+  assert.ok(usage.prompt_tokens > 0)
+  assert.ok(usage.prompt_tokens < 1000, '估算是小数值')
+})
+
+test('上游 usage 字段异常时不崩，退估算', async () => {
+  const { buildUsage } = await import('../lib/chat.mjs')
+  for (const bad of [{}, { system_prompt: 'x' }, { messages: null }, null]) {
+    const usage = buildUsage({ prompt: 'abc' }, '好', bad)
+    assert.ok(Number.isFinite(usage.prompt_tokens))
+  }
+})
