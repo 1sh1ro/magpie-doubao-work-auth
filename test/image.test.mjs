@@ -168,3 +168,71 @@ test('CRC32 与已知值一致', () => {
   assert.equal(_internal.crc32(Buffer.from('123456789')), 'cbf43926')
   assert.equal(_internal.crc32(Buffer.alloc(0)), '00000000')
 })
+test('上传返回的附件结构符合服务端要求', async () => {
+  // 服务端认的形状是抓网页真实请求得来的。之前返回的是扁平对象
+  // {key,name,size,width,height,mime}，服务端认不出来，模型就只能看到空白图
+  // ——尺寸能读出来是因为它来自 image_ori，但内容是空的。
+  const fakeSession = {
+    binding: { uid: '123456' },
+    json: async () => ({
+      upload_auth_token: { access_key: 'AK', secret_key: 'SK', session_token: 'ST' },
+      upload_host: 'imagex.example.com',
+      service_id: 'svc',
+    }),
+  }
+
+  // 只测 Commit 之后的组装逻辑：mock 掉三步网络调用
+  const originalFetch = globalThis.fetch
+  let call = 0
+  globalThis.fetch = async (url) => {
+    call++
+    if (call === 1) {
+      // ApplyImageUpload
+      return Response.json({
+        Result: {
+          UploadAddress: {
+            StoreInfos: [{ StoreUri: 'tos-cn-i-x/a.png', Auth: 'AUTH' }],
+            UploadHosts: ['tos.example.com'],
+            SessionKey: 'SESSION',
+          },
+        },
+      })
+    }
+    if (call === 2) {
+      // TOS 上传
+      return Response.json({ code: 2000, message: 'Success' })
+    }
+    // CommitImageUpload
+    return Response.json({
+      Result: {
+        Results: [{ Uri: 'tos-cn-i-x/a.png', UriStatus: 2000 }],
+        PluginResult: [{ ImageUri: 'tos-cn-i-x/a.png', ImageWidth: 64, ImageHeight: 48, ImageFormat: 'png', ImageSize: 205 }],
+      },
+    })
+  }
+
+  try {
+    const { uploadImage } = await import('../lib/image.mjs')
+    const att = await uploadImage(fakeSession, { data: makePng(1, 1) })
+
+    assert.equal(att.type, 1, 'type 必须是 1')
+    assert.match(att.identifier, /^[0-9a-f-]{36}$/, 'identifier 是 uuid')
+    assert.equal(att.upload_status, 1)
+    assert.equal(att.progress, 100)
+    assert.equal(att.parse_state, 0)
+    assert.equal(att.review_state, 1)
+
+    assert.ok(att.image, 'image 子对象必须存在')
+    assert.equal(att.image.uri, 'tos-cn-i-x/a.png')
+    assert.equal(att.image.image_ori.width, 64, '尺寸优先用服务端确认的值')
+    assert.equal(att.image.image_ori.height, 48)
+    assert.equal(att.image.image_ori.format, 'png')
+    assert.deepEqual(att.image.image_ori.url_formats, {})
+
+    // 旧字段不该再出现
+    assert.equal(att.key, undefined, '不再返回扁平的 key 字段')
+    assert.equal(att.mime, undefined)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
