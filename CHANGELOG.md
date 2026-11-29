@@ -2,6 +2,17 @@
 
 只记对使用者有影响的改动，内部重构不写。倒序排列。
 
+## 0.5.1（2026-11-29）
+
+- **修复图片内容传不到模型。** 上传本身是好的（服务端确认了尺寸和 MD5），坏在最后交给模型的结构：附件要 `type` / `identifier` / `image.uri` / `upload_status` 这一整套，之前给的是扁平对象，服务端认不出来，模型只能读到尺寸元数据，于是说「图是空白的」。
+- **多个账号不再只用第一个。** 风控时之前会带 `X-Magpie-Refused`，magpie 收到这个头会放弃整次请求、连带不再尝试同供应商的其他账号。现在不带，被限的账号由插件按账号记冷却，其余账号正常轮换。
+- **风控时自动打开过验证窗口。** 检测到风控会用该账号的 Cookie 拉起浏览器并停在聊天页，发一句话即可解除；插件在后台探测，放行后提前恢复。不做自动点击——那是和风控对着干，只会封得更久。
+- **纯对话不再用 JSON 包裹。** 之前把消息套一层 `preamble + {"messages":[...]} + suffix`，一个 11 字符的问题被撑到 232 字符，模型还要先解析结构才回答。现在直发原文，和网页版一致。首字实测 2.7~4.3 秒，与官网持平。
+- **token 用量改用上游真实值。** 豆包在 `patch_object=50` 里报了 `context_window_usage`，之前被跳过。接入后客户端显示的是真实数字（约 12k），不再是按字符估出来的几十。
+- **会话复用。** 按对话前缀复用 `conversation_id`，只发这一轮的新内容，历史由服务端持有。上游不提供缓存字段，插件按「未重发的部分」估算 `cached_tokens` 报给客户端。
+- 加入分段耗时诊断（`sessionReady` / `models` / `upstreamHeaders` / `upstreamFirstDelta`），超过 10 秒才输出，便于定位慢在哪一段。
+- 补 `lib/image.mjs` 的测试：格式嗅探、S3 V4 签名的三处关键细节、CRC32。
+
 ## 0.5.0（2026-11-28）
 
 > 感谢 [@fetdog](https://github.com/fetdog)（[#18](https://github.com/miaocell/magpie-doubao-work-auth/issues/18)）、[@WeeZHnMin](https://github.com/WeeZHnMin)（[#17](https://github.com/miaocell/magpie-doubao-work-auth/issues/17)）、[@notbesttime](https://github.com/notbesttime)（[#10](https://github.com/miaocell/magpie-doubao-work-auth/issues/10)）、[@Arlo249](https://github.com/Arlo249)（[#22](https://github.com/miaocell/magpie-doubao-work-auth/issues/22)）的报告。
