@@ -276,3 +276,37 @@ test('上游 usage 字段异常时不崩，退估算', async () => {
     assert.ok(Number.isFinite(usage.prompt_tokens))
   }
 })
+
+test('复用会话时报告真实的缓存命中 token', async () => {
+  const { buildUsage } = await import('../lib/chat.mjs')
+
+  // 场景：完整 prompt 4000 字符，复用会话后只发了 400 字符。
+  // 剩下的 3600 字符服务端已持有，不用重算——那就是命中部分。
+  const prepared = { prompt: 'x'.repeat(4000) }
+  const reported = { system_prompt: 4790, messages: 7315, skills: 0, tools: 0 }
+  const usage = buildUsage(prepared, '好', reported, 400)
+
+  assert.ok(usage.prompt_tokens_details, '要带 prompt_tokens_details')
+  const cached = usage.prompt_tokens_details.cached_tokens
+  assert.ok(cached > 0, '复用会话必须有命中，否则客户端一直显示 0.00%')
+  assert.ok(cached < usage.prompt_tokens, '命中不能超过总数')
+
+  // 命中比例应接近 90%（只发了 10%）
+  const ratio = cached / usage.prompt_tokens
+  assert.ok(ratio > 0.8 && ratio < 0.95, `命中率应接近 90%，实际 ${(ratio * 100).toFixed(1)}%`)
+})
+
+test('新建会话时缓存命中为 0，如实报告', async () => {
+  const { buildUsage } = await import('../lib/chat.mjs')
+  const prepared = { prompt: 'x'.repeat(1000) }
+  // sentChars 等于完整长度 = 全新会话
+  const usage = buildUsage(prepared, '好', { system_prompt: 4790, messages: 7315 }, 1000)
+  assert.equal(usage.prompt_tokens_details.cached_tokens, 0)
+})
+
+test('没有上游 usage 时也带缓存字段', async () => {
+  const { buildUsage } = await import('../lib/chat.mjs')
+  const usage = buildUsage({ prompt: 'abc' }, '好', undefined, 3)
+  assert.ok(usage.prompt_tokens_details)
+  assert.equal(usage.prompt_tokens_details.cached_tokens, 0)
+})
