@@ -55,19 +55,20 @@ test('errorResponse 保留 type 与 code，登录类额外带响应头', () => {
   assert.equal(expired.headers.get('X-Magpie-Sign-In'), 'expired')
 })
 
-test('风控验证带 X-Magpie-Refused，让 magpie 不要换账号重试', async () => {
-  // magpie 的 retryable() 对 4xx 里的一大串状态码（含 403/429）都判成可重试，
-  // 会连打多次。风控不是换账号能解决的，重试只会把风控状态堆得更高，所以必须标成拒绝。
+test('风控不带 refused，让 magpie 换其他账号继续', async () => {
+  // 这里踩过坑：最初为了「别再往上游撞」给风控加了 X-Magpie-Refused，
+  // 结果 magpie 收到这个头会**放弃整次请求**，连带不再试同一供应商的
+  // 其他账号（fallback.go 的 settle 里 refused 会停止轮换）。
+  // 用户有三个账号，却只用了被风控的那一个。
+  //
+  // 正确做法：不标 refused，让它继续轮换；被限的账号由插件的按账号冷却挡住。
   const error = upstreamError({ error_code: 710022004, error_msg: 'rate limited' })
-  assert.equal(error.code, 'captcha_required')
-  assert.ok(error.refused, '风控错误应带 refused 标记')
+  assert.equal(error.code, 'captcha_required', '仍按风控归类')
+  assert.equal(error.refused, undefined, '不能带 refused，否则 magpie 不会换账号')
 
   const response = errorResponse(error)
-  const header = response.headers.get('X-Magpie-Refused')
-  assert.ok(header, '响应里要有 X-Magpie-Refused 头')
-  // 头只能是 ASCII，中文说明得编码过
-  assert.match(header, /^[\x21-\x7e]+$/)
-  assert.match(decodeURIComponent(header), /doubao\.com\/chat/)
+  assert.equal(response.headers.get('X-Magpie-Refused'), null)
+  assert.equal(response.status, 403, '状态码保持 403，magpie 会据此换账号')
 })
 
 test('普通错误不带 refused，仍允许 magpie 换账号', () => {
@@ -77,10 +78,10 @@ test('普通错误不带 refused，仍允许 magpie 换账号', () => {
   assert.equal(errorResponse(error).headers.get('X-Magpie-Refused'), null)
 })
 
-test('风控走 429（710012004 + decision）也要 refused，不能当普通限流重试', async () => {
+test('风控走 429 时也按风控归类，但仍然换账号', async () => {
   // Issue #22：豆包有两条风控出口，710022004 走 403、710012004 走 429。
-  // 429 这条以前当普通限流，magpie 按 1s/2s/4s… 退避重试到 8 次，
-  // 每次都真实打到上游，账号永远解不开。
+  // 429 这条以前当普通限流，magpie 按 1s/2s/4s… 退避重试到 8 次。
+  // 现在按 decision 识别成风控，但同样不标 refused——换账号才是出路。
   const decision = JSON.stringify({ subtype: 'semantic_reasoning' })
   const error = upstreamError({
     error_code: 710012004,
@@ -90,13 +91,11 @@ test('风控走 429（710012004 + decision）也要 refused，不能当普通限
 
   assert.equal(error.status, 429, '状态码保持 429，不改上游语义')
   assert.equal(error.code, 'captcha_required', '但按风控处理')
-  assert.ok(error.refused, '风控 429 必须带 refused')
+  assert.equal(error.refused, undefined, '不标 refused，让 magpie 继续换账号')
 
   const response = errorResponse(error)
   assert.equal(response.status, 429)
-  const header = response.headers.get('X-Magpie-Refused')
-  assert.ok(header, '响应里要有 X-Magpie-Refused 头')
-  assert.match(header, /^[\x21-\x7e]+$/)
+  assert.equal(response.headers.get('X-Magpie-Refused'), null)
 })
 
 test('风控 429 的文案按 subtype 分开，不是一律「去网页验证」', () => {
@@ -107,7 +106,7 @@ test('风控 429 的文案按 subtype 分开，不是一律「去网页验证」
     extra: { decision: JSON.stringify({ subtype: 'rate_limit' }) },
   })
   assert.match(rate.message, /停几分钟/)
-  assert.ok(rate.refused, '就算 subtype 是限流，带 decision 也说明是风控，仍不重试')
+  assert.equal(rate.refused, undefined, '带 decision 仍按风控归类，但不标 refused')
 
   // subtype 说是设备/会话异常时，提示要指向重新登录
   const device = upstreamError({
@@ -116,4 +115,5 @@ test('风控 429 的文案按 subtype 分开，不是一律「去网页验证」
     extra: { decision: JSON.stringify({ subtype: 'device_check' }) },
   })
   assert.match(device.message, /重新登录/)
+  assert.equal(device.refused, undefined)
 })
