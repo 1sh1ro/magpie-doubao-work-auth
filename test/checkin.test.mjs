@@ -109,8 +109,25 @@ function fakeSession({ launch = { ug_campaign_info: { campaign_group_code: CAMPA
   }
 }
 
-test('没投放活动时返回 inactive 且不发写请求', async () => {
-  const session = fakeSession({ launch: { ug_campaign_info: { campaign_group_code: '' } } })
+test('launch 没下发活动组，但详情能查到——不该判成未投放（issue #23）', async () => {
+  // 有的账号明明有「每日签到领 200 额度」，launch 里 campaign_group_code
+  // 却是空字符串。之前代码在这里直接返回 inactive，详情接口一次都没请求过。
+  const session = fakeSession({
+    launch: { ug_campaign_info: { campaign_group_code: '' } },
+    detailPayload: { data: { tasks: [signin({ checked_in_today: true, continuous_days: 1 })] } },
+  })
+  const result = await checkin(session)
+  assert.equal(result.outcome, 'done', '账号真有签到，应该判成已签而不是未投放')
+  assert.equal(result.streak, 1)
+  assert.deepEqual(session.writes, [], '仍然只读，不发写请求')
+})
+
+test('launch 空组 + 详情回 campaign not found，才判未投放', async () => {
+  // 真没投放的账号：退回默认组去查，会拿到 campaign not found
+  const session = fakeSession({
+    launch: { ug_campaign_info: { campaign_group_code: '' } },
+    detailError: new Error('campaign not found'),
+  })
   const result = await checkin(session)
   assert.equal(result.outcome, 'inactive')
   assert.match(result.message, /没有投放签到活动/)
