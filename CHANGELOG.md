@@ -2,6 +2,11 @@
 
 只记对使用者有影响的改动，内部重构不写。倒序排列。
 
+## 0.5.3（2026-11-30）
+
+- **修复签到状态误判。** 有的账号明明有「每日签到领 200 额度」，但上游 `launch` 里 `campaign_group_code` 返回的是空字符串，插件据此判成「没有投放签到活动」，详情接口一次都没请求过，状态永远显示不出来。现在空的时候退回默认活动组再查一次；真没投放的账号会收到 `campaign not found`，照样走未投放分支，不会误报。感谢 [@sheep-programmer](https://github.com/sheep-programmer) 在 [#23](https://github.com/miaocell/magpie-doubao-work-auth/issues/23) 把定位、补丁和验证结果都写全了。
+- README 重写：补上图片、会话复用、多账号轮换、分段诊断等此前缺失的功能说明，安装步骤改为界面优先。
+
 ## 0.5.2（2026-11-30）
 
 - **风控时不再自动弹出浏览器窗口。** 0.5.1 一遇到风控就拉窗口，agent 在后台跑时用户不在电脑前，屏幕上会突然冒出一个豆包官网；窗口关掉后 60 秒冷却一到又弹一次。现在默认只给提示和网址，想自动开窗可以设 `DOUBAO_VERIFY_WINDOW=auto`。用户主动关掉的窗口，这一轮冷却里也不再重开。感谢 [@yetone](https://github.com/yetone) 在 [#24](https://github.com/miaocell/magpie-doubao-work-auth/issues/24) 指出。
