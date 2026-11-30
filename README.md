@@ -1,10 +1,24 @@
+<div align="center">
+
+<img src="https://raw.githubusercontent.com/miaocell/magpie-doubao-work-auth/main/assets/icon.svg" width="120" alt="magpie-doubao-work-auth" />
+
 # magpie-doubao-work-auth
 
-<a href="https://linux.do"><img src="https://img.shields.io/badge/LINUX%20DO-%E7%A4%BE%E5%8C%BA-FFB003?style=flat-square" alt="LINUX DO 社区" /></a>
+**无需登录豆包客户端，本机无需下载豆包工作**
 
-> 感谢所有人的反馈和建议，名单见 [CREDITS.md](CREDITS.md)。
+把豆包工作（Doubao Work）的订阅额度接成 [magpie](https://usemagpie.ai) 网关上的一组模型
 
-**无需登录豆包客户端，本机无需下载豆包工作。** 把豆包工作（Doubao Work）的订阅额度接成 [magpie](https://usemagpie.ai) 网关上的一组模型：登录一次之后，Claude Code、Codex、OpenCode 或任何走 OpenAI 兼容接口的客户端都能直接调用，消耗的是这个豆包工作账号的积分。
+[![LINUX DO 社区](https://img.shields.io/badge/LINUX%20DO-%E7%A4%BE%E5%8C%BA-FFB003?style=flat-square)](https://linux.do)
+[![Release](https://img.shields.io/github/v/release/miaocell/magpie-doubao-work-auth?style=flat-square)](https://github.com/miaocell/magpie-doubao-work-auth/releases)
+[![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
+
+[安装](#装) · [登录](#登录) · [模型](#拿到的模型) · [功能](#功能) · [风控](#风控方面的处理) · [致谢](CREDITS.md)
+
+</div>
+
+---
+
+登录一次之后，Claude Code、Codex、OpenCode 或任何走 OpenAI 兼容接口的客户端都能直接调用，消耗的是这个豆包工作账号的积分。
 
 - **不用装客户端。** 模型调用、积分查询、签到状态全走 HTTP。登录用浏览器扫码或粘贴 Cookie 即可。
 - **能看图片。** 截图改 UI、图片解读、文字提取都能用，png / jpeg / webp / gif，单张 20MB 以内。
