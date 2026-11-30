@@ -7,7 +7,7 @@
  */
 import { writeFileSync, mkdirSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { NOTES, LATEST } from './release-notes.mjs'
+import { NOTES, THANKS, LATEST } from './release-notes.mjs'
 
 const root = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
 
@@ -32,7 +32,16 @@ for (const version of TAGS) {
     console.error(`✖ ${version} 没有摘要`)
     continue
   }
-  writeFileSync(join(dir, `${version}.md`), items.map((t) => `- ${t}`).join('\n') + '\n')
+  let body = items.map((t) => `- ${t}`).join('\n')
+
+  // 致谢放在最后，和正文隔一行。之前只在 CHANGELOG 里写，
+  // 发行页上根本看不到——等于没谢。
+  const thanks = THANKS[version]
+  if (thanks?.length) {
+    body += `\n\n---\n\n感谢 ${thanks.join('、')}。`
+  }
+
+  writeFileSync(join(dir, `${version}.md`), body + '\n')
   written++
 }
 
